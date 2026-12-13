@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bass Light Visualizer — Đèn Chớp Theo Nhạc</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+      background-color: #000000;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f4f4f5;
+    }
+
+    /* Khóa cuộn khi bật chế độ trình chiếu sạch */
+    body.presentation-mode {
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    /* Ẩn con trỏ chuột khi ở chế độ trình chiếu sạch */
+    body.cursor-hidden,
+    body.cursor-hidden * {
+      cursor: none !important;
+    }
+
+    /* Canvas toàn màn hình */
+    #lightCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Thanh trượt tùy chỉnh mượt mà */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+      border: 2px solid #18181b;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* Ô chọn màu tròn đẹp */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      border: none;
+      padding: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: transparent;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+    }
+
+    /* Thanh cuộn tinh tế cho bảng điều khiển trên màn hình nhỏ */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 9999px;
+    }
+
+    /* Hiệu ứng ẩn/hiện bảng điều khiển */
+    #controlPanel,
+    #scrollHintBtn,
+    #aboutSection {
+      transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #controlPanel.panel-hidden {
+      opacity: 0;
+      transform: translateY(24px) scale(0.97);
+      pointer-events: none;
+    }
+    .ui-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- Sân khấu ánh sáng toàn màn hình -->
+  <canvas id="lightCanvas"></canvas>
+
+  <!-- Thông báo Toast (không dùng alert) -->
+  <div id="toastContainer" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+  <!-- Phần 1: Sân khấu chính & Bảng điều khiển nổi dạng kính mờ -->
+  <section
+    id="stageOverlay"
+    class="min-h-screen relative z-20 flex flex-col justify-end items-center px-3 pb-4 pt-10 pointer-events-none"
+  >
+    <div
+      id="controlPanel"
+      class="pointer-events-auto w-full max-w-4xl rounded-2xl bg-zinc-950/80 backdrop-blur-xl border border-white/15 shadow-2xl p-4 sm:p-5"
+    >
+      <!-- Header: Tiêu đề + Trạng thái + Nút tiện ích -->
+            <span id="statusDot" class="inline-block w-2 h-2 rounded-full bg-zinc-500"></span>
+            <span id="statusText">Chưa kết nối âm thanh</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nút toàn màn hình & Ẩn bảng -->
+      <div class="flex items-center gap-2">
+        <button
+          id="btnFullscreen"
+          title="Toàn màn hình (Phím F)"
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-medium text-white flex items-center gap-1.5 border border-white/10"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <span class="hidden sm:inline">Toàn màn hình</span>
+          <kbd class="px-1.5 py-0.5 text-[10px] rounded bg-black/40 text-zinc-300 border border-white/10">F</kbd>
+        </button>
+
+        <button
+          id="btnHidePanel"
+          title="Ẩn bảng điều khiển (Phím H hoặc Space)"
+          class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-medium text-white flex items-center gap-1.5 border border-white/10"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+          </svg>
+          <span>Ẩn bảng</span>
+          <kbd class="px-1.5 py-0.5 text-[10px] rounded bg-black/40 text-zinc-300 border border-white/10">H</kbd>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hàng 1: Nguồn âm thanh + Thanh đo Bass trực tiếp -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 py-4 border-b border-white/10">
+      <!-- Chọn nguồn âm thanh -->
+      <div class="lg:col-span-7 flex flex-col gap-2.5">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Nguồn âm thanh</span>
+        <div class="flex flex-wrap gap-2">
+          <button
+            id="btnTabAudio"
+            class="flex-1 min-w-[160px] px-3.5 py-2.5 rounded-xl bg-white text-black hover:bg-zinc-200 active:scale-[0.98] transition text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            <span>Bắt nhạc từ Tab / Màn hình</span>
+          </button>
+
+          <button
+            id="btnMicAudio"
+            class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] transition text-xs sm:text-sm font-medium text-white border border-white/10 flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+            <span>Micro / BlackHole</span>
+          </button>
+
+          <button
+            id="btnDemoMode"
+            class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] transition text-xs sm:text-sm font-medium text-white border border-white/10 flex items-center justify-center gap-2"
+          >
+            <span id="demoDot" class="w-2 h-2 rounded-full bg-emerald-400 hidden"></span>
+            <span>Chạy thử nhịp (Demo)</span>
+          </button>
+        </div>
+
+        <!-- Dropdown chọn thiết bị Micro / BlackHole -->
+        <div id="deviceSelectWrap" class="hidden flex items-center gap-2 mt-0.5">
+          <label for="audioDeviceSelect" class="text-xs text-zinc-400 shrink-0">Thiết bị đầu vào:</label>
+          <select
+            id="audioDeviceSelect"
+            class="flex-1 bg-zinc-900 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/40"
+          ></select>
+        </div>
+      </div>
+
+      <!-- Thanh đo Bass trực tiếp + vạch Ngưỡng (kéo/click trực tiếp được) -->
+      <div class="lg:col-span-5 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-medium uppercase tracking-wider text-zinc-400">Nhịp Bass thực tế</span>
+          <span class="text-zinc-300 font-mono"><span id="bassValueText">0</span>% / Ngưỡng <span id="thresholdBadge">45</span>%</span>
+        </div>
+
+        <div
+          id="bassMeterTrack"
+          title="Nhấn hoặc kéo để chỉnh nhanh ngưỡng đập Bass"
+          class="relative h-8 rounded-xl bg-zinc-900 border border-white/15 overflow-hidden cursor-ew-resize"
+        >
+          <!-- Thanh mức bass -->
+          <div
+            id="bassMeterFill"
+            class="h-full w-0 bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-[width] duration-75"
+          ></div>
+          <!-- Vạch ngưỡng Bass -->
+          <div
+            id="thresholdMarker"
+            class="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_#fff] pointer-events-none"
+            style="left: 45%;"
+          >
+            <div class="w-2.5 h-2.5 rounded-full bg-white -translate-x-[4px] -translate-y-0.5 shadow"></div>
+          </div>
+          <!-- Đèn báo kích hoạt chớp -->
+          <div
+            id="hitIndicator"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/50 text-zinc-400 transition-colors"
+          >
+            CHỚP
+          </div>
+        </div>
+
+        <p class="text-[11px] text-zinc-400 leading-snug">
+          Mẹo: Kéo vạch trắng trên thanh đo sao cho chỉ khi tiếng trống/bass đập mạnh mới vượt qua vạch.
+        </p>
+      </div>
+    </div>
+
+    <!-- Hàng 2: Kiểu chớp + Tùy chỉnh tất cả màu -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 py-4 border-b border-white/10">
+      <!-- Kiểu chớp -->
+      <div class="lg:col-span-5 flex flex-col gap-2.5">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Kiểu chớp đèn</span>
+        <div class="grid grid-cols-2 gap-2" id="styleSelector">
+          <button data-style="edges-lr" class="style-btn px-3 py-2.5 rounded-xl text-xs font-medium border transition text-left flex items-center gap-2">
+            <span class="w-4 h-4 rounded border border-current flex justify-between p-0.5 shrink-0"><span class="w-1 h-full bg-current rounded-sm"></span><span class="w-1 h-full bg-current rounded-sm"></span></span>
+            <span>2 Viền trái - phải</span>
+          </button>
+          <button data-style="edges-tb" class="style-btn px-3 py-2.5 rounded-xl text-xs font-medium border transition text-left flex items-center gap-2">
+            <span class="w-4 h-4 rounded border border-current flex flex-col justify-between p-0.5 shrink-0"><span class="w-full h-1 bg-current rounded-sm"></span><span class="w-full h-1 bg-current rounded-sm"></span></span>
+            <span>2 Viền trên - dưới</span>
+          </button>
+          <button data-style="frame-4" class="style-btn px-3 py-2.5 rounded-xl text-xs font-medium border transition text-left flex items-center gap-2">
+            <span class="w-4 h-4 rounded border-2 border-current shrink-0"></span>
+            <span>Khung 4 viền</span>
+          </button>
+          <button data-style="fullscreen" class="style-btn px-3 py-2.5 rounded-xl text-xs font-medium border transition text-left flex items-center gap-2">
+            <span class="w-4 h-4 rounded bg-current shrink-0"></span>
+            <span>Toàn màn hình</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tùy chỉnh màu sắc -->
+      <div class="lg:col-span-7 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Tùy chỉnh màu sắc</span>
+          <div class="flex items-center gap-4">
+            <!-- Chế độ 2 màu -->
+            <label id="dualColorLabel" class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+              <input id="chkDualColor" type="checkbox" class="w-4 h-4 rounded accent-white cursor-pointer" />
+              <span>Chế độ 2 màu</span>
+            </label>
+            <!-- Tự đổi màu RGB -->
+            <label class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+              <input id="chkAutoRgb" type="checkbox" class="w-4 h-4 rounded accent-white cursor-pointer" />
+              <span>Tự đổi màu theo bass</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Màu chớp chính & phụ -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2">
+            <input id="colorFlash1" type="color" value="#ffffff" title="Chọn màu chớp chính" />
+            <div class="text-xs">
+              <div class="text-zinc-200 font-medium">Màu chớp</div>
+              <div id="colorFlash1Hex" class="text-[10px] font-mono text-zinc-400 uppercase">#FFFFFF</div>
+            </div>
+          </div>
+
+          <!-- Ô chọn màu 2 (hiện khi bật Chế độ 2 màu) -->
+          <div id="colorFlash2Wrap" class="hidden flex items-center gap-2 pl-2 border-l border-white/15">
+            <input id="colorFlash2" type="color" value="#00f0ff" title="Chọn màu chớp viền đối diện" />
+            <div class="text-xs">
+              <div class="text-zinc-200 font-medium">Màu viền 2</div>
+              <div id="colorFlash2Hex" class="text-[10px] font-mono text-zinc-400 uppercase">#00F0FF</div>
+            </div>
+          </div>
+
+          <!-- Bảng màu nhanh cho màu chớp -->
+          <div class="flex items-center flex-wrap gap-1.5 ml-auto" id="flashSwatches">
+            <button data-color="#ffffff" title="Trắng" class="w-6 h-6 rounded-full border border-white/40 hover:scale-110 transition" style="background:#ffffff"></button>
+            <button data-color="#ff1e42" title="Đỏ" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#ff1e42"></button>
+            <button data-color="#2563eb" title="Xanh dương" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#2563eb"></button>
+            <button data-color="#00f0ff" title="Cyan" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#00f0ff"></button>
+            <button data-color="#a855f7" title="Tím" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#a855f7"></button>
+            <button data-color="#ec4899" title="Hồng" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#ec4899"></button>
+            <button data-color="#facc15" title="Vàng" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#facc15"></button>
+            <button data-color="#22c55e" title="Xanh lá" class="w-6 h-6 rounded-full border border-white/25 hover:scale-110 transition" style="background:#22c55e"></button>
+          </div>
+        </div>
+
+        <!-- Màu nền -->
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <div class="flex items-center gap-2">
+            <input id="colorBg" type="color" value="#000000" title="Chọn màu nền" />
+            <div class="text-xs">
+              <div class="text-zinc-200 font-medium">Màu nền</div>
+              <div id="colorBgHex" class="text-[10px] font-mono text-zinc-400 uppercase">#000000</div>
+            </div>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-1.5 ml-auto" id="bgSwatches">
+            <button data-bg="#000000" title="Đen tuyệt đối" class="px-2.5 py-1 rounded-lg text-[11px] bg-black border border-white/25 hover:border-white/60 transition text-zinc-200">Đen</button>
+            <button data-bg="#111827" title="Xám đậm" class="px-2.5 py-1 rounded-lg text-[11px] bg-[#111827] border border-white/20 hover:border-white/60 transition text-zinc-200">Xám đậm</button>
+            <button data-bg="#050b1f" title="Xanh đêm" class="px-2.5 py-1 rounded-lg text-[11px] bg-[#050b1f] border border-white/20 hover:border-white/60 transition text-zinc-200">Xanh đêm</button>
+            <button data-bg="#ffffff" title="Trắng" class="px-2.5 py-1 rounded-lg text-[11px] bg-white border border-zinc-400 hover:opacity-90 transition text-black font-medium">Trắng</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hàng 3: Các thanh trượt tinh chỉnh thời gian thực -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-4">
+      <!-- Ngưỡng đập Bass -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs">
+          <label for="sliderThreshold" class="text-zinc-300">Ngưỡng Bass</label>
+          <span id="valThreshold" class="font-mono text-zinc-400">45%</span>
+        </div>
+        <input id="sliderThreshold" type="range" min="0" max="100" step="1" value="45" />
+      </div>
+
+      <!-- Độ nhạy âm thanh -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs">
+          <label for="sliderGain" class="text-zinc-300">Độ nhạy</label>
+          <span id="valGain" class="font-mono text-zinc-400">1.5x</span>
+        </div>
+        <input id="sliderGain" type="range" min="0.5" max="4.0" step="0.1" value="1.5" />
+      </div>
+
+      <!-- Độ mượt tắt đèn -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs">
+          <label for="sliderDecay" class="text-zinc-300">Độ mượt tắt đèn</label>
+          <span id="valDecay" class="font-mono text-zinc-400">0.84</span>
+        </div>
+        <input id="sliderDecay" type="range" min="0.55" max="0.96" step="0.01" value="0.84" />
+      </div>
+
+      <!-- Độ rộng viền -->
+      <div id="edgeWidthWrap" class="flex flex-col gap-1.5 transition-opacity">
+        <div class="flex justify-between text-xs">
+          <label for="sliderEdgeWidth" class="text-zinc-300">Độ rộng viền</label>
+          <span id="valEdgeWidth" class="font-mono text-zinc-400">18%</span>
+        </div>
+        <input id="sliderEdgeWidth" type="range" min="5" max="50" step="1" value="18" />
+      </div>
+
+      <!-- Độ sáng tối đa -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex justify-between text-xs">
+          <label for="sliderBrightness" class="text-zinc-300">Độ sáng tối đa</label>
+          <span id="valBrightness" class="font-mono text-zinc-400">100%</span>
+        </div>
+        <input id="sliderBrightness" type="range" min="10" max="100" step="1" value="100" />
+      </div>
+    </div>
+    </div>
+
+    <!-- Chỉ dẫn lướt xuống xem Giới thiệu -->
+    <button
+      id="scrollHintBtn"
+      type="button"
+      class="pointer-events-auto mt-3 px-4 py-1.5 rounded-full bg-zinc-950/70 hover:bg-zinc-900/90 backdrop-blur-md border border-white/10 text-xs text-zinc-300 hover:text-white transition flex items-center gap-1.5 shadow-lg"
+    >
+      <span>Lướt xuống để xem giới thiệu</span>
+      <span class="inline-block animate-bounce">↓</span>
+    </button>
+  </section>
+
+  <!-- Phần 2: Giới thiệu & Chân trang ghi công -->
+  <section
+    id="aboutSection"
+    class="relative z-20 w-full max-w-4xl mx-auto px-4 pt-12 pb-16"
+  >
+    <div class="rounded-2xl bg-zinc-950/80 backdrop-blur-xl border border-white/15 shadow-2xl p-6 sm:p-8 flex flex-col gap-8">
+      <!-- Khối Giới thiệu -->
+      <div class="flex flex-col gap-3">
+        <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-medium uppercase tracking-wider text-zinc-200">
+          Giới thiệu
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          Giới thiệu về Bass Light Visualizer
+        </h2>
+        <p class="text-sm text-zinc-300 leading-relaxed">
+          Ứng dụng web nhẹ nhàng biến màn hình laptop hoặc MacBook của bạn thành hệ thống đèn chớp phản ứng theo nhịp bass thời gian thực. Đặc biệt tối ưu cho setup 2 màn hình: mở nhạc ở màn hình phụ và trình chiếu ánh sáng chớp sạch 100% trên màn hình chính mà không cần cài đặt phần mềm nặng máy.
+        </p>
+      </div>
+
+      <!-- Lưới 4 tính năng nổi bật -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col gap-1.5">
+          <h3 class="text-sm font-semibold text-white">Bắt nhạc trực tiếp, không cần cài app</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">
+            Hỗ trợ thu âm thanh trực tiếp từ Tab trình duyệt, Micro hoặc driver ảo BlackHole trên macOS, kèm chế độ Demo 128 BPM để thử đèn ngay.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col gap-1.5">
+          <h3 class="text-sm font-semibold text-white">Tùy biến toàn bộ màu sắc &amp; kiểu viền</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">
+            Chọn tự do mọi màu chớp, màu nền, bật chế độ 2 màu đối xứng, tự đổi màu RGB theo nhịp bass và chuyển đổi linh hoạt giữa 4 kiểu chớp.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col gap-1.5">
+          <h3 class="text-sm font-semibold text-white">Toàn màn hình siêu gọn &amp; tự lưu cấu hình</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">
+            Ẩn sạch giao diện và con trỏ chuột chỉ bằng một phím bấm. Mọi thiết lập màu sắc, ngưỡng bass và độ nhạy đều được tự động ghi nhớ.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex flex-col gap-1.5">
+          <h3 class="text-sm font-semibold text-white">Mẹo chỉnh dịu mắt cho phòng tối</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">
+            Giảm Độ sáng tối đa xuống 50–70%, tăng Độ mượt tắt đèn lên 0.88–0.94 và ưu tiên kiểu 2 viền để ánh sáng tỏa êm, dễ chịu khi nghe lâu.
+          </p>
+        </div>
+      </div>
+
+      <!-- Bảng tóm tắt phím tắt nhanh -->
+      <div class="p-4 rounded-xl bg-black/40 border border-white/10 flex flex-col gap-3">
+        <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Phím tắt nhanh</span>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-zinc-300">
+          <div class="flex items-center gap-2">
+            <kbd class="px-2 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-white">F</kbd>
+            <span>Bật / tắt toàn màn hình</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <kbd class="px-2 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-white">H</kbd>
+            <span class="text-zinc-500">/</span>
+            <kbd class="px-2 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-white">Space</kbd>
+            <span>Ẩn / hiện bảng chỉnh</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <kbd class="px-2 py-1 rounded-lg bg-white/10 border border-white/15 font-mono text-white">Click trống</kbd>
+            <span>Trình chiếu sạch</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chân trang (Footer) -->
+      <footer class="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-xs sm:text-sm">
+          <span class="px-3 py-1 rounded-full bg-white text-black font-semibold text-xs shadow-sm">
+            Được tạo bởi AI
+          </span>
+          <span class="text-zinc-300 font-medium">
+            Tác giả: <strong class="text-white">NNTW</strong>
+          </span>
+          <span class="text-zinc-600 hidden sm:inline">•</span>
+          <a
+            href="https://www.tiktok.com/@nnt.nw"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-medium transition"
+          >
+            <!-- Icon SVG TikTok -->
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z"/>
+            </svg>
+            <span>TikTok: @nnt.nw</span>
+          </a>
+        </div>
+
+        <button
+          id="btnBackToTop"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 border border-white/10 text-xs font-medium text-zinc-200 hover:text-white transition shrink-0"
+        >
+          ↑ Quay lại sân khấu đèn
+        </button>
+      </footer>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * ============================================================
+     * BASS LIGHT VISUALIZER — Core Application Logic
+     * ============================================================
+     */
+
+    // --- 1. Trạng thái cấu hình mặc định & Lưu trữ localStorage ---
+    const STORAGE_KEY = 'bass_light_visualizer_prefs_v1';
+
+    const defaultConfig = {
+      style: 'edges-lr',      // 'edges-lr' | 'edges-tb' | 'frame-4' | 'fullscreen'
+      flashColor1: '#ffffff', // Màu chớp chính
+      flashColor2: '#00f0ff', // Màu chớp phụ (khi bật chế độ 2 màu)
+      dualColor: false,       // Chế độ 2 màu đối xứng
+      autoRgb: false,         // Tự đổi màu RGB mỗi lần bass đập mạnh
+      bgColor: '#000000',     // Màu nền
+      threshold: 45,          // Ngưỡng đập Bass (0 - 100)
+      gain: 1.5,              // Độ nhạy (0.5 - 4.0)
+      decay: 0.84,            // Độ mượt tắt đèn (0.55 = chớp gắt, 0.96 = tắt êm)
+      edgeWidth: 18,          // Độ rộng viền (% màn hình: 5 - 50)
+      brightness: 100         // Độ sáng tối đa (10 - 100%)
+    };
+
+    let config = loadConfig();
+
+    function loadConfig() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          return { ...defaultConfig, ...JSON.parse(saved) };
+        }
+      } catch (err) {
+        console.warn('Không thể đọc cấu hình đã lưu:', err);
+      }
+      return { ...defaultConfig };
+    }
+
+    function saveConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      } catch (err) {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
+    }
+
+    // --- 2. Tham chiếu DOM ---
+    const canvas = document.getElementById('lightCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const controlPanel = document.getElementById('controlPanel');
+    const scrollHintBtn = document.getElementById('scrollHintBtn');
+    const aboutSection = document.getElementById('aboutSection');
+    const btnBackToTop = document.getElementById('btnBackToTop');
+    const toastContainer = document.getElementById('toastContainer');
+
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    const btnFullscreen = document.getElementById('btnFullscreen');
+    const btnHidePanel = document.getElementById('btnHidePanel');
+    const btnTabAudio = document.getElementById('btnTabAudio');
+    const btnMicAudio = document.getElementById('btnMicAudio');
+    const btnDemoMode = document.getElementById('btnDemoMode');
+    const demoDot = document.getElementById('demoDot');
+
+    const deviceSelectWrap = document.getElementById('deviceSelectWrap');
+    const audioDeviceSelect = document.getElementById('audioDeviceSelect');
+
+    const bassMeterTrack = document.getElementById('bassMeterTrack');
+    const bassMeterFill = document.getElementById('bassMeterFill');
+    const thresholdMarker = document.getElementById('thresholdMarker');
+    const bassValueText = document.getElementById('bassValueText');
+    const thresholdBadge = document.getElementById('thresholdBadge');
+    const hitIndicator = document.getElementById('hitIndicator');
+
+    const styleButtons = document.querySelectorAll('.style-btn');
+    const chkDualColor = document.getElementById('chkDualColor');
+    const dualColorLabel = document.getElementById('dualColorLabel');
+    const chkAutoRgb = document.getElementById('chkAutoRgb');
+
+    const colorFlash1 = document.getElementById('colorFlash1');
+    const colorFlash1Hex = document.getElementById('colorFlash1Hex');
+    const colorFlash2 = document.getElementById('colorFlash2');
+    const colorFlash2Hex = document.getElementById('colorFlash2Hex');
+    const colorFlash2Wrap = document.getElementById('colorFlash2Wrap');
+    const colorBg = document.getElementById('colorBg');
+    const colorBgHex = document.getElementById('colorBgHex');
+
+    const sliderThreshold = document.getElementById('sliderThreshold');
+    const valThreshold = document.getElementById('valThreshold');
+    const sliderGain = document.getElementById('sliderGain');
+    const valGain = document.getElementById('valGain');
+    const sliderDecay = document.getElementById('sliderDecay');
+    const valDecay = document.getElementById('valDecay');
+    const sliderEdgeWidth = document.getElementById('sliderEdgeWidth');
+    const valEdgeWidth = document.getElementById('valEdgeWidth');
+    const edgeWidthWrap = document.getElementById('edgeWidthWrap');
+    const sliderBrightness = document.getElementById('sliderBrightness');
+    const valBrightness = document.getElementById('valBrightness');
+
+    // --- 3. Biến âm thanh & trạng thái trình chiếu ---
+    let audioCtx = null;
+    let analyser = null;
+    let sourceNode = null;
+    let activeStream = null;
+    let freqData = null;
+
+    let inputMode = 'none'; // 'none' | 'tab' | 'mic' | 'demo'
+    let flashIntensity = 0; // Cường độ sáng hiện tại (0 -> 1)
+    let lastBassHitTime = 0;
+    let isPanelHidden = false;
+    let cursorTimer = null;
+
+    // Màu động cho chế độ Auto RGB
+    const vibrantPalette = [
+      '#ff1e42', '#00f0ff', '#a855f7', '#22c55e',
+      '#facc15', '#ec4899', '#3b82f6', '#ff6b00'
+    ];
+    let rgbIndex1 = 0;
+    let rgbIndex2 = 3;
+    let currentRgb1 = vibrantPalette[0];
+    let currentRgb2 = vibrantPalette[3];
+
+    // --- 4. Hệ thống thông báo Toast ---
+    function showToast(message, type = 'info', duration = 3200) {
+      const toast = document.createElement('div');
+      const colorClass =
+        type === 'error'
+          ? 'bg-rose-950/90 border-rose-500/40 text-rose-100'
+          : type === 'success'
+          ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-100'
+          : 'bg-zinc-900/90 border-white/15 text-zinc-100';
+
+      toast.className = `px-4 py-2.5 rounded-xl border backdrop-blur-md shadow-xl text-xs sm:text-sm font-medium text-center transition-all duration-300 opacity-0 -translate-y-2 ${colorClass}`;
+      toast.textContent = message;
+      toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', '-translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, duration);
+    }
+
+    // --- 5. Khởi tạo & Resize Canvas sắc nét cho màn hình Retina ---
+    let canvasWidth = window.innerWidth;
+    let canvasHeight = window.innerHeight;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvasWidth = window.innerWidth;
+      canvasHeight = window.innerHeight;
+      canvas.width = Math.floor(canvasWidth * dpr);
+      canvas.height = Math.floor(canvasHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // --- 6. Xử lý âm thanh (Web Audio API) ---
+    function stopCurrentAudio() {
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop());
+        activeStream = null;
+      }
+      if (sourceNode) {
+        try { sourceNode.disconnect(); } catch (e) {}
+        sourceNode = null;
+      }
+      inputMode = 'none';
+      demoDot.classList.add('hidden');
+      updateStatusUI('Chưa kết nối âm thanh', 'idle');
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (!analyser) {
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.25; // Phản hồi nhanh cho nhịp bass
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+      }
+    }
+
+    function updateStatusUI(text, state) {
+      statusText.textContent = text;
+      statusDot.className = 'inline-block w-2 h-2 rounded-full ';
+      if (state === 'active') {
+        statusDot.className += 'bg-emerald-400 shadow-[0_0_8px_#34d399]';
+      } else if (state === 'demo') {
+        statusDot.className += 'bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+      } else {
+        statusDot.className += 'bg-zinc-500';
+      }
+    }
+
+    // 6A. Bắt nhạc từ Tab / Màn hình (Chrome/Edge)
+    async function startTabAudio() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        showToast('Trình duyệt này không hỗ trợ bắt âm thanh Tab. Hãy dùng Chrome hoặc Edge.', 'error', 4500);
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        const audioTracks = stream.getAudioTracks();
+        // Tắt ngay track video để tiết kiệm tối đa CPU/GPU
+        stream.getVideoTracks().forEach((track) => track.stop());
+
+        if (!audioTracks || audioTracks.length === 0) {
+          showToast('Chưa có âm thanh! Hãy nhớ tick ô "Chia sẻ âm thanh tab" (Share tab audio) khi chọn.', 'error', 5000);
+          return;
+        }
+
+        stopCurrentAudio();
+        ensureAudioContext();
+
+        activeStream = new MediaStream(audioTracks);
+        sourceNode = audioCtx.createMediaStreamSource(activeStream);
+        sourceNode.connect(analyser);
+
+        inputMode = 'tab';
+        deviceSelectWrap.classList.add('hidden');
+        updateStatusUI('Đang bắt nhạc từ Tab / Màn hình', 'active');
+        showToast('Đã kết nối âm thanh từ Tab thành công!', 'success');
+
+        // Tự động cập nhật nếu người dùng bấm Dừng chia sẻ trên thanh trình duyệt
+        audioTracks[0].onended = () => {
+          stopCurrentAudio();
+          showToast('Đã dừng chia sẻ âm thanh Tab.', 'info');
+        };
+      } catch (err) {
+        if (err.name !== 'NotAllowedError') {
+          showToast('Không thể bắt âm thanh Tab: ' + err.message, 'error');
+        }
+      }
+    }
+
+    // 6B. Bắt nhạc từ Micro hoặc BlackHole 2ch (MacBook)
+    async function startMicAudio(selectedDeviceId = null) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Trình duyệt không hỗ trợ truy cập Micro.', 'error');
+        return;
+      }
+
+      try {
+        const audioConstraints = {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        };
+        if (selectedDeviceId) {
+          audioConstraints.deviceId = { exact: selectedDeviceId };
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+
+        stopCurrentAudio();
+        ensureAudioContext();
+
+        activeStream = stream;
+        sourceNode = audioCtx.createMediaStreamSource(activeStream);
+        sourceNode.connect(analyser);
+
+        inputMode = 'mic';
+        await populateAudioDevices(selectedDeviceId);
+        deviceSelectWrap.classList.remove('hidden');
+
+        const activeTrackLabel = stream.getAudioTracks()[0]?.label || 'Micro / BlackHole';
+        updateStatusUI('Đang thu: ' + activeTrackLabel, 'active');
+        showToast('Đã kết nối: ' + activeTrackLabel, 'success');
+      } catch (err) {
+        showToast('Không thể mở Micro/BlackHole. Hãy cấp quyền Micro cho trình duyệt.', 'error', 4500);
+      }
+    }
+
+    async function populateAudioDevices(currentId) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const audioInputs = devices.filter((d) => d.kind === 'audioinput');
+        audioDeviceSelect.innerHTML = '';
+
+        audioInputs.forEach((device, idx) => {
+          const opt = document.createElement('option');
+          opt.value = device.deviceId;
+          opt.textContent = device.label || `Thiết bị âm thanh ${idx + 1}`;
+          if (currentId && device.deviceId === currentId) {
+            opt.selected = true;
+          }
+          audioDeviceSelect.appendChild(opt);
+        });
+      } catch (err) {
+        console.warn('Lỗi lấy danh sách thiết bị âm thanh:', err);
+      }
+    }
+
+    // 6C. Chế độ chạy thử nhịp (Demo 128 BPM)
+    function toggleDemoMode() {
+      if (inputMode === 'demo') {
+        stopCurrentAudio();
+        showToast('Đã tắt chế độ chạy thử.', 'info');
+      } else {
+        stopCurrentAudio();
+        inputMode = 'demo';
+        deviceSelectWrap.classList.add('hidden');
+        demoDot.classList.remove('hidden');
+        updateStatusUI('Đang chạy thử nhịp Bass (128 BPM)', 'demo');
+        showToast('Đang chạy thử nhịp Bass 128 BPM — Hãy thử đổi màu & kiểu viền!', 'info');
+      }
+    }
+
+    // --- 7. Tính toán mức Bass (30Hz - 180Hz) ---
+    function getBassLevel(now) {
+      if (inputMode === 'demo') {
+        // Tạo xung nhịp 128 BPM (mỗi phách ~468.75ms) có độ nảy như tiếng kick drum
+        const beatMs = 60000 / 128;
+        const phase = (now % beatMs) / beatMs;
+        // Xung nhọn đầu phách rồi giảm nhanh theo hàm mũ
+        const pulse = Math.pow(Math.max(0, 1 - phase * 3.2), 2.4);
+        // Thêm chút biến thiên tự nhiên
+        const raw = pulse * 85 + 6;
+        return Math.min(100, raw * config.gain * 0.75);
+      }
+
+      if ((inputMode === 'tab' || inputMode === 'mic') && analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        const sampleRate = audioCtx.sampleRate || 48000;
+        const binHz = sampleRate / analyser.fftSize;
+
+        // Tập trung dải trầm ~30Hz đến 180Hz
+        const startBin = Math.max(1, Math.floor(30 / binHz));
+        const endBin = Math.min(freqData.length - 1, Math.ceil(180 / binHz));
+
+        let sum = 0;
+        let peak = 0;
+        let count = 0;
+        for (let i = startBin; i <= endBin; i++) {
+          const val = freqData[i];
+          sum += val;
+          if (val > peak) peak = val;
+          count++;
+        }
+
+        const avg = count > 0 ? sum / count : 0;
+        // Kết hợp 60% trung bình + 40% đỉnh để bắt tiếng đập kick sắc nét
+        const combined = (avg * 0.6 + peak * 0.4) / 255;
+        return Math.min(100, combined * 100 * config.gain);
+      }
+
+      return 0;
+    }
+
+    // --- 8. Tiện ích chuyển màu Hex sang RGBA ---
+    function hexToRgba(hex, alpha) {
+      let clean = hex.replace('#', '');
+      if (clean.length === 3) {
+        clean = clean.split('').map((c) => c + c).join('');
+      }
+      const num = parseInt(clean, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+    }
+
+    // --- 9. Vòng lặp vẽ ánh sáng 60fps ---
+    function renderLoop(now) {
+      const bassLevel = getBassLevel(now);
+
+      // Cập nhật thanh đo Bass khi bảng điều khiển đang mở
+      if (!isPanelHidden) {
+        bassMeterFill.style.width = `${bassLevel.toFixed(1)}%`;
+        bassValueText.textContent = Math.round(bassLevel);
+      }
+
+      // Kiểm tra vượt ngưỡng Bass để kích hoạt chớp
+      const isHit = bassLevel >= config.threshold && bassLevel > 2;
+      if (isHit) {
+        // Cường độ chớp tỷ lệ theo độ mạnh vượt ngưỡng
+        const overRatio = Math.min(1, 0.55 + ((bassLevel - config.threshold) / Math.max(15, 100 - config.threshold)) * 0.45);
+        if (overRatio > flashIntensity) {
+          flashIntensity = overRatio;
+        }
+
+        // Đổi màu RGB nếu đang bật chế độ Tự đổi màu (chống đổi quá dồn dập trong 160ms)
+        if (config.autoRgb && now - lastBassHitTime > 160) {
+          rgbIndex1 = (rgbIndex1 + 1 + Math.floor(Math.random() * 2)) % vibrantPalette.length;
+          rgbIndex2 = (rgbIndex1 + 3) % vibrantPalette.length;
+          currentRgb1 = vibrantPalette[rgbIndex1];
+          currentRgb2 = vibrantPalette[rgbIndex2];
+          lastBassHitTime = now;
+        }
+
+        if (!isPanelHidden) {
+          hitIndicator.classList.remove('text-zinc-400', 'bg-black/50');
+          hitIndicator.classList.add('text-black', 'bg-white');
+        }
+      } else {
+        // Giảm sáng mượt mà theo hệ số Decay
+        flashIntensity *= config.decay;
+        if (flashIntensity < 0.004) flashIntensity = 0;
+
+        if (!isPanelHidden) {
+          hitIndicator.classList.add('text-zinc-400', 'bg-black/50');
+          hitIndicator.classList.remove('text-black', 'bg-white');
+        }
+      }
+
+      // Vẽ màu nền
+      ctx.fillStyle = config.bgColor;
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+      // Vẽ hiệu ứng chớp đèn
+      const effectiveAlpha = Math.min(1, flashIntensity * (config.brightness / 100));
+      if (effectiveAlpha > 0.003) {
+        const c1 = config.autoRgb ? currentRgb1 : config.flashColor1;
+        const c2 = config.autoRgb
+          ? (config.dualColor ? currentRgb2 : currentRgb1)
+          : (config.dualColor ? config.flashColor2 : config.flashColor1);
+
+        drawLightEffect(c1, c2, effectiveAlpha);
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function drawLightEffect(color1, color2, alpha) {
+      const w = canvasWidth;
+      const h = canvasHeight;
+
+      if (config.style === 'fullscreen') {
+        ctx.fillStyle = hexToRgba(color1, alpha);
+        ctx.fillRect(0, 0, w, h);
+        return;
+      }
+
+      const edgeRatio = config.edgeWidth / 100;
+
+      if (config.style === 'edges-lr') {
+        const spread = w * edgeRatio;
+
+        // Viền trái (sáng rực ở mép rồi tỏa mượt vào trong)
+        const gradLeft = ctx.createLinearGradient(0, 0, spread, 0);
+        gradLeft.addColorStop(0, hexToRgba(color1, alpha));
+        gradLeft.addColorStop(0.28, hexToRgba(color1, alpha * 0.72));
+        gradLeft.addColorStop(1, hexToRgba(color1, 0));
+        ctx.fillStyle = gradLeft;
+        ctx.fillRect(0, 0, spread, h);
+
+        // Viền phải
+        const gradRight = ctx.createLinearGradient(w, 0, w - spread, 0);
+        gradRight.addColorStop(0, hexToRgba(color2, alpha));
+        gradRight.addColorStop(0.28, hexToRgba(color2, alpha * 0.72));
+        gradRight.addColorStop(1, hexToRgba(color2, 0));
+        ctx.fillStyle = gradRight;
+        ctx.fillRect(w - spread, 0, spread, h);
+      } else if (config.style === 'edges-tb') {
+        const spread = h * edgeRatio;
+
+        // Viền trên
+        const gradTop = ctx.createLinearGradient(0, 0, 0, spread);
+        gradTop.addColorStop(0, hexToRgba(color1, alpha));
+        gradTop.addColorStop(0.28, hexToRgba(color1, alpha * 0.72));
+        gradTop.addColorStop(1, hexToRgba(color1, 0));
+        ctx.fillStyle = gradTop;
+        ctx.fillRect(0, 0, w, spread);
+
+        // Viền dưới
+        const gradBottom = ctx.createLinearGradient(0, h, 0, h - spread);
+        gradBottom.addColorStop(0, hexToRgba(color2, alpha));
+        gradBottom.addColorStop(0.28, hexToRgba(color2, alpha * 0.72));
+        gradBottom.addColorStop(1, hexToRgba(color2, 0));
+        ctx.fillStyle = gradBottom;
+        ctx.fillRect(0, h - spread, w, spread);
+      } else if (config.style === 'frame-4') {
+        const spreadX = w * (edgeRatio * 0.75);
+        const spreadY = h * (edgeRatio * 0.75);
+
+        // Dùng chế độ hòa trộn sáng để 4 góc giao nhau mượt đẹp
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Trái
+        const gL = ctx.createLinearGradient(0, 0, spreadX, 0);
+        gL.addColorStop(0, hexToRgba(color1, alpha * 0.9));
+        gL.addColorStop(1, hexToRgba(color1, 0));
+        ctx.fillStyle = gL;
+        ctx.fillRect(0, 0, spreadX, h);
+
+        // Phải
+        const gR = ctx.createLinearGradient(w, 0, w - spreadX, 0);
+        gR.addColorStop(0, hexToRgba(color2, alpha * 0.9));
+        gR.addColorStop(1, hexToRgba(color2, 0));
+        ctx.fillStyle = gR;
+        ctx.fillRect(w - spreadX, 0, spreadX, h);
+
+        // Trên
+        const gT = ctx.createLinearGradient(0, 0, 0, spreadY);
+        gT.addColorStop(0, hexToRgba(color1, alpha * 0.9));
+        gT.addColorStop(1, hexToRgba(color1, 0));
+        ctx.fillStyle = gT;
+        ctx.fillRect(0, 0, w, spreadY);
+
+        // Dưới
+        const gB = ctx.createLinearGradient(0, h, 0, h - spreadY);
+        gB.addColorStop(0, hexToRgba(color2, alpha * 0.9));
+        gB.addColorStop(1, hexToRgba(color2, 0));
+        ctx.fillStyle = gB;
+        ctx.fillRect(0, h - spreadY, w, spreadY);
+
+        ctx.restore();
+      }
+    }
+
+    // --- 10. Đồng bộ giao diện với Config ---
+    function syncUIFromConfig() {
+      // Kiểu chớp
+      styleButtons.forEach((btn) => {
+        const active = btn.dataset.style === config.style;
+        btn.className = `style-btn px-3 py-2.5 rounded-xl text-xs font-medium border transition text-left flex items-center gap-2 ${
+          active
+            ? 'bg-white text-black border-white shadow-sm'
+            : 'bg-zinc-900/70 text-zinc-300 border-white/10 hover:bg-zinc-800'
+        }`;
+      });
+
+      const isFullscreenStyle = config.style === 'fullscreen';
+      edgeWidthWrap.style.opacity = isFullscreenStyle ? '0.35' : '1';
+      sliderEdgeWidth.disabled = isFullscreenStyle;
+      dualColorLabel.style.opacity = isFullscreenStyle ? '0.4' : '1';
+      chkDualColor.disabled = isFullscreenStyle;
+
+      // Màu sắc
+      colorFlash1.value = config.flashColor1;
+      colorFlash1Hex.textContent = config.flashColor1.toUpperCase();
+      colorFlash2.value = config.flashColor2;
+      colorFlash2Hex.textContent = config.flashColor2.toUpperCase();
+      colorBg.value = config.bgColor;
+      colorBgHex.textContent = config.bgColor.toUpperCase();
+
+      chkDualColor.checked = config.dualColor;
+      chkAutoRgb.checked = config.autoRgb;
+      colorFlash2Wrap.classList.toggle('hidden', !config.dualColor || isFullscreenStyle);
+
+      // Sliders
+      sliderThreshold.value = config.threshold;
+      valThreshold.textContent = `${config.threshold}%`;
+      thresholdBadge.textContent = config.threshold;
+      thresholdMarker.style.left = `${config.threshold}%`;
+
+      sliderGain.value = config.gain;
+      valGain.textContent = `${Number(config.gain).toFixed(1)}x`;
+
+      sliderDecay.value = config.decay;
+      valDecay.textContent = Number(config.decay).toFixed(2);
+
+      sliderEdgeWidth.value = config.edgeWidth;
+      valEdgeWidth.textContent = `${config.edgeWidth}%`;
+
+      sliderBrightness.value = config.brightness;
+      valBrightness.textContent = `${config.brightness}%`;
+    }
+
+    // --- 11. Gắn sự kiện tương tác ---
+    btnTabAudio.addEventListener('click', startTabAudio);
+    btnMicAudio.addEventListener('click', () => startMicAudio(audioDeviceSelect.value || null));
+    btnDemoMode.addEventListener('click', toggleDemoMode);
+
+    audioDeviceSelect.addEventListener('change', (e) => {
+      if (inputMode === 'mic') {
+        startMicAudio(e.target.value);
+      }
+    });
+
+    // Chọn kiểu chớp
+    styleButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        config.style = btn.dataset.style;
+        saveConfig();
+        syncUIFromConfig();
+      });
+    });
+
+    // Chọn màu chớp & nền
+    colorFlash1.addEventListener('input', (e) => {
+      config.flashColor1 = e.target.value;
+      config.autoRgb = false;
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    colorFlash2.addEventListener('input', (e) => {
+      config.flashColor2 = e.target.value;
+      config.autoRgb = false;
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    colorBg.addEventListener('input', (e) => {
+      config.bgColor = e.target.value;
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    // Bảng màu nhanh cho màu chớp
+    document.querySelectorAll('#flashSwatches button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        config.flashColor1 = btn.dataset.color;
+        config.autoRgb = false;
+        saveConfig();
+        syncUIFromConfig();
+      });
+    });
+
+    // Bảng màu nhanh cho màu nền
+    document.querySelectorAll('#bgSwatches button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        config.bgColor = btn.dataset.bg;
+        saveConfig();
+        syncUIFromConfig();
+      });
+    });
+
+    chkDualColor.addEventListener('change', (e) => {
+      config.dualColor = e.target.checked;
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    chkAutoRgb.addEventListener('change', (e) => {
+      config.autoRgb = e.target.checked;
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    // Sliders
+    sliderThreshold.addEventListener('input', (e) => {
+      config.threshold = Number(e.target.value);
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    sliderGain.addEventListener('input', (e) => {
+      config.gain = Number(e.target.value);
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    sliderDecay.addEventListener('input', (e) => {
+      config.decay = Number(e.target.value);
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    sliderEdgeWidth.addEventListener('input', (e) => {
+      config.edgeWidth = Number(e.target.value);
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    sliderBrightness.addEventListener('input', (e) => {
+      config.brightness = Number(e.target.value);
+      saveConfig();
+      syncUIFromConfig();
+    });
+
+    // Kéo trực tiếp trên thanh đo Bass để chỉnh ngưỡng nhanh
+    let isDraggingMeter = false;
+    function updateThresholdFromPointer(clientX) {
+      const rect = bassMeterTrack.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      config.threshold = Math.round(ratio * 100);
+      saveConfig();
+      syncUIFromConfig();
+    }
+
+    bassMeterTrack.addEventListener('mousedown', (e) => {
+      isDraggingMeter = true;
+      updateThresholdFromPointer(e.clientX);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDraggingMeter) updateThresholdFromPointer(e.clientX);
+    });
+    window.addEventListener('mouseup', () => {
+      isDraggingMeter = false;
+    });
+    bassMeterTrack.addEventListener('touchstart', (e) => {
+      if (e.touches[0]) updateThresholdFromPointer(e.touches[0].clientX);
+    }, { passive: true });
+    bassMeterTrack.addEventListener('touchmove', (e) => {
+      if (e.touches[0]) updateThresholdFromPointer(e.touches[0].clientX);
+    }, { passive: true });
+
+    // --- 12. Ẩn/Hiện bảng điều khiển, Ẩn con trỏ chuột & Toàn màn hình ---
+    function setPanelHidden(hidden) {
+      isPanelHidden = hidden;
+      controlPanel.classList.toggle('panel-hidden', hidden);
+      scrollHintBtn.classList.toggle('ui-hidden', hidden);
+      aboutSection.classList.toggle('ui-hidden', hidden);
+      document.body.classList.toggle('presentation-mode', hidden);
+
+      if (hidden) {
+        window.scrollTo(0, 0);
+        showToast('Nhấn H hoặc chạm màn hình để hiện lại bảng chỉnh', 'info', 2500);
+        scheduleCursorHide();
+      } else {
+        clearTimeout(cursorTimer);
+        document.body.classList.remove('cursor-hidden');
+      }
+    }
+
+    scrollHintBtn.addEventListener('click', () => {
+      aboutSection.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    btnBackToTop.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    btnHidePanel.addEventListener('click', () => setPanelHidden(true));
+
+    // Nhấn vào vùng sân khấu trống để ẩn/hiện bảng điều khiển
+    canvas.addEventListener('click', () => {
+      setPanelHidden(!isPanelHidden);
+    });
+
+    // Toàn màn hình
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          showToast('Không thể bật toàn màn hình tự động.', 'error');
+        });
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    btnFullscreen.addEventListener('click', toggleFullscreen);
+
+    // Phím tắt tiện dụng cho 2 màn hình: F (Fullscreen), H / Space (Ẩn/Hiện bảng)
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.key === 'h' || e.key === 'H' || e.code === 'Space') {
+        e.preventDefault();
+        setPanelHidden(!isPanelHidden);
+      }
+    });
+
+    // --- 13. Khởi chạy ---
+    syncUIFromConfig();
+    window.onload = function () {
+      resizeCanvas();
+      requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>
