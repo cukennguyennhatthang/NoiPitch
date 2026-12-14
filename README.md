@@ -1,47 +1,51 @@
 <div align="center">
-  <img src="./logo.png" alt="NoirBass Logo" width="220" />
-  <h1>NoirBass — NoirSuite</h1>
-  <p>Ứng dụng web xử lý và tăng cường âm trầm (Bass Boost / Bass Isolator) trực tiếp trên trình duyệt với giao diện <strong>Liquid Glass</strong> tối giản.</p>
+  <img src="./logo.png" alt="NoirPitch Logo" width="220" />
+  <h1>NoirPitch — NoirSuite</h1>
+  <p>A browser-based web app for adjusting <strong>Pitch</strong>, <strong>Speed/Tempo</strong>, <strong>Slowed + Reverb</strong>, <strong>Reverb Only</strong>, and <strong>Clean Volume Boost</strong>, wrapped in a minimalist <strong>Liquid Glass</strong> interface.</p>
 </div>
 
 ---
 
-**NoirBass** thuộc hệ sinh thái **NoirSuite**, được đóng gói trong một file HTML duy nhất với khả năng tự động thích ứng Sáng/Tối và xử lý âm thanh cục bộ ngay trên thiết bị mà không cần tải file lên máy chủ.
+**NoirPitch** is part of the **NoirSuite** ecosystem. Packaged as a single self-contained HTML file with automatic Light/Dark mode adaptation and mobile-first optimization, it processes all audio locally in your browser without uploading files to any server.
 
-## Tính năng chính
+## Key Features
 
-- **Hỗ trợ mọi định dạng Âm thanh & Video:** Mở trực tiếp MP3, WAV, FLAC, M4A, AAC, OGG, Opus, MP4, WebM, MOV, MKV... kèm trình phát Video tích hợp.
-- **3 Chế độ xử lý âm thanh (Native Web Audio API):**
-  - **Bass Boost *(Mặc định — mức Nhẹ +3.5 dB)*:** Giữ nguyên âm thanh gốc và lời bài hát, đẩy lực trầm sâu chắc sạch không rè với 5 mức chọn nhanh (`Gốc`, `Nhẹ`, `Vừa`, `Mạnh`, `Cực đại`), lọc cận âm `28 Hz`, tự động căn chỉnh headroom và bộ giới hạn (Limiter) trong suốt.
-  - **Chỉ Bass (Bass Isolator):** Bộ lọc thông thấp nhiều tầng (`24 / 48 / 72 dB/oct`) cắt sạch giọng hát và dải cao, chỉ giữ lại âm trầm.
-  - **Xóa Lời *(Không ổn định)*:** Tách tín hiệu Mid-Side kết hợp cắt formant để giảm giọng hát trung tâm và giữ lại phần nhạc nền.
-- **Ổn định âm lượng (Stable Volume):** Tự động phân tích độ lớn RMS và cân bằng mức âm lượng giữa các bài nhạc (`Tắt` / `Cân bằng` / `Mạnh`).
-- **Trích xuất Ảnh bìa & Metadata tự động:** Đọc trực tiếp ảnh bìa nhúng từ MP3/WAV (`ID3v2`), M4A/MP4 (`covr`), FLAC, OGG, tự chụp khung hình đầu tiên cho Video, hỗ trợ phóng to ảnh bìa và đồng bộ màn hình khóa qua **Media Session API**.
-- **Xuất file chất lượng cao:** Render tốc độ cao ra file `.WAV` có chuẩn hóa đỉnh âm (tự động chuyển sang ghi âm `.WEBM` thời gian thực nếu gặp định dạng video đặc biệt).
-- **Đa ngôn ngữ & Tối ưu di động:** Hỗ trợ **36 ngôn ngữ** (bao gồm bố cục RTL) và giao diện chuẩn Mobile-First (`100dvh`).
+- **Universal Audio & Video Support:** Plays MP3, WAV, FLAC, M4A, AAC, OGG, Opus, MP4, WebM, MOV, MKV, and more with a built-in video player.
+- **4 Audio Processing Modes:**
+  - **Vinyl *(Linked)*:** Adjusts speed (`0.50x – 2.00x`) and pitch together naturally like a turntable.
+  - **Independent *(Pitch / Tempo)*:** Powered by a stereo phase-locked **WSOLA 4x Overlap-Add** engine to shift pitch (`-12.0` to `+12.0 st`) without changing speed, or change tempo while keeping the original key.
+  - **Reverb *(Isolated)*:** Keeps original speed and pitch while applying **Warm Studio Reverb** (`1.35s` tail with a `280 Hz` pre-reverb high-pass filter), plus an optional **100% Wet** toggle.
+  - **Slowed + Reverb:** Combines smooth deceleration with warm studio ambience, with dedicated **Reverb** and **Room Size** sliders.
+- **Dual-Engine Playback:** Uses continuous native C++ interpolation via `AudioBufferSourceNode` for audio files (`≤ 55MB`) so **Slowed** and **Nightcore** play smoothly without stuttering, automatically falling back to streaming playback for videos and larger files.
+- **Clean Volume Boost (`0% – 200%`):** Defaults to **`105% (+5%)`** upon loading a track, routed through a **4-stage Mastering Loudness Maximizer** (dynamic speaker-protection high-pass `28–48 Hz`, Glue Compressor, Brickwall Limiter, and `4x-oversampled` Safety Ceiling) to boost loudness without clipping or speaker rattle.
+- **Quick Presets:** `Original` · `Reverb` · `Slowed` · `S+Reverb` · `Nightcore` · `+2 st` · `-2 st`.
+- **Advanced: Bass & Filters *(Hidden by Default)*:** Tucked inside the **Settings** drawer, including **Bass Boost (5 levels)**, **Auto-Leveler**, **Bass Only**, **Vocal Remover**, and **Mono Bass**.
+- **Cover Art & High-Quality Export:** Automatically extracts embedded artwork (MP3/WAV, M4A/MP4, FLAC, and video frames), syncs with the **Media Session API**, and exports **16-bit `.WAV`** files matching your exact live effects and volume settings.
+- **Multilingual & Mobile-First:** Supports **36 languages** (including RTL) and is tailored for compact mobile screens (`320px – 390px`).
 
-## Phím tắt trên máy tính
+## Desktop Keyboard Shortcuts
 
-| Phím | Chức năng |
+| Key | Action |
 | :--- | :--- |
-| `Space` | Phát / Tạm dừng |
-| `↑` / `↓` | Tăng / Giảm âm lượng (`5%`) |
-| `←` / `→` | Tua lùi / Tua tới `15 giây` |
-| `M` | Tắt / Bật tiếng |
-| `1` / `2` / `3` | Chuyển chế độ (`Bass Boost` / `Chỉ Bass` / `Xóa Lời`) |
-| `G` | Đổi nhanh 5 mức đập Bass |
-| `V` | Bật / Tắt Ổn định âm lượng |
-| `S` | Mở / Đóng bảng Tinh chỉnh |
-| `H` | Ẩn / Hiện giao diện (Chế độ tối giản) |
-| `F` | Bật / Tắt toàn màn hình |
+| `Space` | Play / Pause |
+| `↑` / `↓` | Volume Up / Down (`±5%`, up to `200%`) |
+| `←` / `→` | Seek Backward / Forward `15s` |
+| `[` / `]` | Decrease / Increase Speed (`±0.05x`) |
+| `-` / `=` | Pitch Down / Up (`±1 semitone`) |
+| `1` / `2` / `3` / `4` | Switch Mode (`Vinyl` / `Independent` / `Reverb` / `S+Reverb`) |
+| `R` | Reset to Original (`1.00x`, `0.0 st`) |
+| `M` | Mute / Unmute |
+| `S` | Toggle Settings Drawer |
+| `H` | Hide / Show UI (Minimal Mode) |
+| `F` | Toggle Fullscreen |
 
-## Triển khai
+## Deployment
 
-1. Lưu ảnh logo đầu tiên bạn đã chọn vào cùng thư mục với tên `logo.png` (hoặc đổi đường dẫn trong thẻ `<img src="./logo.png" ... />` cho khớp tên file của bạn).
-2. Tải `index.html`, `logo.png` và `README.md` lên **GitHub Pages**, **Cloudflare Pages**, **Vercel** hoặc **Netlify** để sử dụng ngay trên máy tính và điện thoại.
+1. Place your logo image in the same directory as `logo.png` (or update the path in `<img src="./logo.png" ... />`).
+2. Upload `index.html`, `logo.png`, and `README.md` to **GitHub Pages**, **Cloudflare Pages**, **Vercel**, or **Netlify** for instant use on desktop and mobile.
 
-## Tác giả & Liên hệ
+## Author & Contact
 
-- **Tác giả:** NNTW *(NoirSuite)*
+- **Author:** NNTW *(NoirSuite)*
 - **TikTok:** [@nnt.nw](https://www.tiktok.com/@nnt.nw)
-- **Email phản hồi:** `noirsuite@hotmail.com`
+- **Feedback Email:** `noirsuite@hotmail.com`
